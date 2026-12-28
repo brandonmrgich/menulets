@@ -2,11 +2,14 @@
 # ---
 # label: menubar-stacks build
 # role: Compiles main.swift into build/Stacks.app (arm64, macOS 13+) and
-#   ad-hoc signs it. No Xcode project.
+#   signs it. No Xcode project.
 # gotchas:
 #   - Calls swiftc by absolute toolchain path with an explicit SDK, because
 #     xcrun fails when it cannot write its cache (Claude Code sandbox).
 #   - Module cache goes under $TMPDIR for the same reason.
+#   - Signs with the "Stacks Dev" keychain identity when it exists, so the
+#     Accessibility grant survives rebuilds. Otherwise (e.g. in the sandbox,
+#     which can't read the keychain) it falls back to ad-hoc.
 # last-touched: 2026-12-28
 # ---
 set -euo pipefail
@@ -44,5 +47,11 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
-codesign --force --sign - "$APP"
-echo "built $APP"
+IDENTITY="${STACKS_SIGN_ID:-Stacks Dev}"
+if security find-identity -p codesigning 2>/dev/null | grep -qF "\"$IDENTITY\""; then
+  codesign --force --sign "$IDENTITY" "$APP"
+  echo "built $APP (signed: $IDENTITY)"
+else
+  codesign --force --sign - "$APP"
+  echo "built $APP (ad-hoc: Accessibility must be re-granted after each rebuild)"
+fi

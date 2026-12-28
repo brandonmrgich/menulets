@@ -34,6 +34,24 @@ In Finder, Cmd-Option-drag something into a stack folder to make an alias.
 A new `.stack` file takes effect right away. If you edit an existing one in place, the change
 shows the next time you open that stack. A menu lists up to 60 items, and "Open in Finder" shows the rest.
 
+## Menu bar dropdowns
+
+Some apps, such as MonitorControl and SoundID Reference, also have their own menu bar icon. When you
+choose one of these apps in a stack, its menu bar dropdown opens instead of its full window. If the
+app isn't running, it launches in the background and then shows its dropdown. Hold Option to
+change the item to "Full Window" for a normal open. Apps without a menu bar icon open normally.
+
+This needs Accessibility permission. To grant it, choose **Enable Menu Bar Dropdowns...** in any stack
+menu. Without it, every app opens normally.
+
+macOS ties the permission to the app's signature, so create a signing certificate once. This
+lets the permission survive rebuilds:
+
+1. Open Keychain Access and choose Certificate Assistant > Create a Certificate.
+2. Name it `Stacks Dev`, set Identity Type to Self Signed Root and Certificate Type to Code Signing, then click Create.
+3. Run `./install.sh`. The first build asks for keychain access; choose Always Allow.
+4. Run `tccutil reset Accessibility local.menubar-stacks`, then grant the permission once.
+
 ## Layout
 
 New icons start alphabetical. Cmd-drag to rearrange, and the position is remembered for each stack name.

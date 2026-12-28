@@ -27,6 +27,17 @@
 //   - Aliases resolve with .withoutUI + .withoutMounting: listing a menu must
 //     never mount a server or show a login prompt. An alias to an unmounted
 //     volume lists as a plain item; opening it mounts on the user's click.
+//   - Choosing an app opens its menu bar dropdown when it has one (pressed
+//     via Accessibility, decided at click time); Option shows "Full Window"
+//     for a normal open. No permission, or no icon: a normal open, never a
+//     dead click. Detection is per process, not LSUIElement: SoundID's icon
+//     belongs to a login-agent copy of a regular app.
+//   - macOS 26 reportedly reparents third-party status items to Control
+//     Center's process, which would make the per-app lookup come back empty.
+//     The normal-open fallback keeps that safe; recheck after upgrading.
+//   - The Accessibility grant is tied to the signature. build.sh signs with
+//     the "Stacks Dev" keychain identity when present so the grant survives
+//     rebuilds; ad-hoc builds lose it on every rebuild.
 //   - Menu text stays ASCII (owner preference).
 // last-touched: 2026-12-28
 // ---
@@ -95,6 +106,82 @@ func displayName(_ url: URL) -> String {
     FileManager.default.displayName(atPath: url.path)
 }
 
+// MARK: - Menu bar dropdowns (Accessibility)
+
+/// The .app bundle a URL stands for (symlinks and aliases followed), or nil.
+func appBundle(_ url: URL) -> Bundle? {
+    var target = url.resolvingSymlinksInPath()
+    if (try? target.resourceValues(forKeys: [.isAliasFileKey]))?.isAliasFile == true,
+       let r = try? URL(resolvingAliasFileAt: target, options: [.withoutUI, .withoutMounting]) {
+        target = r
+    }
+    guard target.pathExtension == "app", let b = Bundle(url: target), b.bundleIdentifier != nil else { return nil }
+    return b
+}
+
+enum Dropdown {
+    /// Running processes that belong to the app: same bundle id, or a helper
+    /// living inside the bundle (login items in Contents/Library/LoginItems).
+    static func processes(of bundle: Bundle) -> [NSRunningApplication] {
+        let inside = bundle.bundleURL.standardizedFileURL.path + "/"
+        return NSWorkspace.shared.runningApplications.filter {
+            $0.bundleIdentifier == bundle.bundleIdentifier
+                || ($0.bundleURL?.standardizedFileURL.path.hasPrefix(inside) ?? false)
+        }
+    }
+
+    /// The first menu bar icon owned by any of the app's processes.
+    static func icon(of bundle: Bundle) -> AXUIElement? {
+        for proc in processes(of: bundle) {
+            let el = AXUIElementCreateApplication(proc.processIdentifier)
+            AXUIElementSetMessagingTimeout(el, 1.0)
+            var bar: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(el, kAXExtrasMenuBarAttribute as CFString, &bar) == .success,
+                  let bar, CFGetTypeID(bar) == AXUIElementGetTypeID() else { continue }
+            var kids: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(bar as! AXUIElement, kAXChildrenAttribute as CFString, &kids) == .success,
+                  let first = (kids as? [AXUIElement])?.first else { continue }
+            return first
+        }
+        return nil
+    }
+
+    /// Opens the app's menu bar dropdown. Returns false when it has none
+    /// (or permission is missing), so the caller opens the app normally.
+    /// Never calls NSWorkspace.open on a running app: that "reopen" is what
+    /// pops a menu bar app's settings window.
+    static func open(_ bundle: Bundle) -> Bool {
+        guard AXIsProcessTrusted() else { return false }
+        if let icon = icon(of: bundle) {
+            AXUIElementPerformAction(icon, kAXPressAction as CFString)
+            return true
+        }
+        let isAgent = (bundle.object(forInfoDictionaryKey: "LSUIElement") as? Bool) == true
+            || (bundle.object(forInfoDictionaryKey: "LSUIElement") as? String) == "1"
+        guard processes(of: bundle).isEmpty, isAgent else { return false }
+
+        // A menu bar app that is not running: launch it in the background,
+        // then press its icon once it appears (up to ~3s).
+        let cfg = NSWorkspace.OpenConfiguration()
+        cfg.activates = false
+        NSWorkspace.shared.openApplication(at: bundle.bundleURL, configuration: cfg) { _, _ in
+            DispatchQueue.main.async { pressWhenReady(bundle, triesLeft: 30) }
+        }
+        return true
+    }
+
+    private static func pressWhenReady(_ bundle: Bundle, triesLeft: Int) {
+        if let icon = icon(of: bundle) {
+            AXUIElementPerformAction(icon, kAXPressAction as CFString)
+            return
+        }
+        guard triesLeft > 0 else { return }   // launched but no icon: leave it be
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            pressWhenReady(bundle, triesLeft: triesLeft - 1)
+        }
+    }
+}
+
 // MARK: - Menus
 
 /// A menu that lists one folder, rebuilt each time it opens.
@@ -131,16 +218,30 @@ final class FolderMenu: NSMenu, NSMenuDelegate {
             // In name order, a divider separates the items from the submenus.
             if isFolder && lastWasFile && !(isRoot && settings.sortRecent) { addItem(.separator()) }
             lastWasFile = !isFolder
-            let item = NSMenuItem(title: displayName(url), action: #selector(App.openItem(_:)), keyEquivalent: "")
-            item.target = app
-            item.representedObject = url
             let icon = NSWorkspace.shared.icon(forFile: url.path)
             icon.size = iconSize
+            let isApp = !isFolder && appBundle(url) != nil
+            let item = NSMenuItem(title: displayName(url),
+                                  action: isApp ? #selector(App.openApp(_:)) : #selector(App.openItem(_:)),
+                                  keyEquivalent: "")
+            item.target = app
+            item.representedObject = url
             item.image = icon
             if let sub = resolvedFolder(url) {
                 item.submenu = FolderMenu(folder: sub, isRoot: false)
             }
             addItem(item)
+            if isApp {
+                // Hold Option: the app's full window instead of its dropdown.
+                let full = NSMenuItem(title: "\(displayName(url)) - Full Window",
+                                      action: #selector(App.openItem(_:)), keyEquivalent: "")
+                full.target = app
+                full.representedObject = url
+                full.image = icon
+                full.isAlternate = true
+                full.keyEquivalentModifierMask = .option
+                addItem(full)
+            }
         }
 
         addItem(.separator())
@@ -156,6 +257,11 @@ final class FolderMenu: NSMenu, NSMenuDelegate {
             edit.target = app
             edit.representedObject = stacksRoot
             addItem(edit)
+            if !AXIsProcessTrusted() {
+                let ax = NSMenuItem(title: "Enable Menu Bar Dropdowns...", action: #selector(App.requestAccessibility), keyEquivalent: "")
+                ax.target = app
+                addItem(ax)
+            }
             let quit = NSMenuItem(title: "Quit Stacks", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
             addItem(quit)
         }
@@ -267,6 +373,20 @@ final class App: NSObject, NSApplicationDelegate {
     @objc func openItem(_ sender: NSMenuItem) {
         guard let url = sender.representedObject as? URL else { return }
         NSWorkspace.shared.open(url)
+    }
+
+    /// An app item: its menu bar dropdown if it has one, else a normal open.
+    @objc func openApp(_ sender: NSMenuItem) {
+        guard let url = sender.representedObject as? URL, let bundle = appBundle(url) else { return }
+        // Let this menu finish closing, or the other app's menu will not open.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            if !Dropdown.open(bundle) { NSWorkspace.shared.open(url) }
+        }
+    }
+
+    @objc func requestAccessibility() {
+        let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+        _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
     }
 }
 

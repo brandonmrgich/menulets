@@ -15,6 +15,7 @@
 //   - The IOPS power notification callback is a C function pointer and cannot
 //     capture context; it reaches the app through the global `app`.
 //   - Menu text stays ASCII (owner preference). SF Symbols are images.
+//   - A second instance (login agent + manual open) quits at launch.
 //   - NSApplication.shared is created before App(); otherwise the statusItem
 //     initializer aborts in CGSConnectionByID (seen 2026-12-28).
 // last-touched: 2026-12-28
@@ -44,6 +45,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: lifecycle
 
     func applicationDidFinishLaunching(_ note: Notification) {
+        // One instance only: the login agent and a manual open must not
+        // produce two icons and two caffeinate processes.
+        if let id = Bundle.main.bundleIdentifier,
+           NSRunningApplication.runningApplications(withBundleIdentifier: id).count > 1 {
+            NSStatusBar.system.removeStatusItem(statusItem)
+            NSApp.terminate(nil)
+            return
+        }
         menu.delegate = self
         statusItem.menu = menu
         if let src = IOPSNotificationCreateRunLoopSource({ _ in app.reconcile() }, nil)?.takeRetainedValue() {

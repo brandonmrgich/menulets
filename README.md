@@ -22,10 +22,14 @@ Mac stuck awake. Power-source changes come from IOKit power-source notifications
 ## Build and install
 
 ```sh
-./build.sh                                   # -> build/Caffeinate.app
-cp -R build/Caffeinate.app ~/Applications/
-open ~/Applications/Caffeinate.app
+./install.sh               # build, copy to ~/Applications, start now and at login
+./install.sh --uninstall   # remove the login agent and the app
+./build.sh                 # build only -> build/Caffeinate.app
 ```
+
+`install.sh` adds a user LaunchAgent (`~/Library/LaunchAgents/local.menubar-caffeinate.plist`).
+Choosing Quit in the menu keeps the app quit until the next login. Run `install.sh` again after
+code changes. It replaces the running copy. Only one copy runs at a time, because a second launch quits itself.
 
 Requires Xcode (uses its toolchain directly) and macOS 13+, arm64.
 
@@ -34,7 +38,3 @@ Requires Xcode (uses its toolchain directly) and macOS 13+, arm64.
 ```sh
 pmset -g assertions | grep -i caffeinate     # present when on, gone when off/paused
 ```
-
-## Not yet
-
-- Launch at login. This would use a user LaunchAgent, because `SMAppService` is unreliable on ad-hoc-signed apps.

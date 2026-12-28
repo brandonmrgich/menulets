@@ -23,6 +23,9 @@
 //     privacy prompt when its folder watcher opens (launch or when added).
 //   - NSApplication.shared must exist before App(): NSStatusBar aborts in
 //     CGSConnectionByID otherwise (seen in menubar-caffeinate 2026-12-28).
+//   - Aliases resolve with .withoutUI + .withoutMounting: listing a menu must
+//     never mount a server or show a login prompt. An alias to an unmounted
+//     volume lists as a plain item; opening it mounts on the user's click.
 //   - Menu text stays ASCII (owner preference).
 // last-touched: 2026-12-28
 // ---
@@ -41,7 +44,7 @@ let iconSize = NSSize(width: 16, height: 16)
 func resolvedFolder(_ url: URL) -> URL? {
     var target = url.resolvingSymlinksInPath()
     if (try? target.resourceValues(forKeys: [.isAliasFileKey]))?.isAliasFile == true,
-       let r = try? URL(resolvingAliasFileAt: target) {
+       let r = try? URL(resolvingAliasFileAt: target, options: [.withoutUI, .withoutMounting]) {
         target = r
     }
     let v = try? target.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])

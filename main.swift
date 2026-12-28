@@ -10,6 +10,7 @@
 //     folder, or Finder alias to a folder directly inside it. Add or remove
 //     one and the icon appears or goes. The root and each stack folder are
 //     watched, and opening a stack menu also calls reconcile().
+//   - Name order lists items first, then a divider, then submenus.
 //   - Folder contents are read lazily on every menu open, never cached, so a
 //     menu always shows the folder as it is now.
 //   - Optional per-stack settings live in <stack>/.stack as key=value lines:
@@ -82,10 +83,10 @@ func contents(of folder: URL, sortRecent: Bool) -> [URL] {
         }
         return urls.sorted { date($0) > date($1) }
     }
-    // Folders first, then by Finder's name order.
+    // Items first, then submenus (folders), each in Finder's name order.
     return urls.sorted {
         let (a, b) = (resolvedFolder($0) != nil, resolvedFolder($1) != nil)
-        if a != b { return a }
+        if a != b { return b }
         return displayName($0).localizedStandardCompare(displayName($1)) == .orderedAscending
     }
 }
@@ -124,7 +125,12 @@ final class FolderMenu: NSMenu, NSMenuDelegate {
             addItem(empty)
         }
 
+        var lastWasFile = false
         for url in urls.prefix(maxItems) {
+            let isFolder = resolvedFolder(url) != nil
+            // In name order, a divider separates the items from the submenus.
+            if isFolder && lastWasFile && !(isRoot && settings.sortRecent) { addItem(.separator()) }
+            lastWasFile = !isFolder
             let item = NSMenuItem(title: displayName(url), action: #selector(App.openItem(_:)), keyEquivalent: "")
             item.target = app
             item.representedObject = url

@@ -29,7 +29,7 @@ In Finder, Cmd-Option-drag something into a stack folder to make an alias.
 | Key      | Values                                   | Default  |
 | -------- | ---------------------------------------- | -------- |
 | `symbol` | any SF Symbol name (`display`, `mic`, `gamecontroller`) | `folder` |
-| `sort`   | `name` (folders first) or `recent` (newest first)  | `name`   |
+| `sort`   | `name` (items, then submenus) or `recent` (newest first) | `name`   |
 
 A new `.stack` file takes effect right away. If you edit an existing one in place, the change
 shows the next time you open that stack. A menu lists up to 60 items, and "Open in Finder" shows the rest.

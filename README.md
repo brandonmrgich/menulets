@@ -39,3 +39,7 @@ Every app here follows the same rules:
    BUNDLE_ID=local.menubar-myapp
    ```
 2. Run `scripts/install-app.sh apps/<name>`.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

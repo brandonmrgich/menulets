@@ -43,11 +43,12 @@ A menu lists up to 60 items, and "Open in Finder" shows the rest.
 
 ## Build and install
 
+From the repo root (see the [top-level README](../../README.md)):
+
 ```sh
-./install.sh               # build, copy to ~/Applications, start now and at login
-./install.sh --uninstall   # remove the login agent and the app (your folders are untouched)
-./build.sh                 # build only -> build/Stacks.app
+scripts/install-app.sh apps/stacks               # build, install, start now and at login
+scripts/install-app.sh apps/stacks --uninstall   # remove the login agent and the app (your folders stay)
 ```
 
-Requires Xcode and macOS 13+, arm64. A folder that points into Downloads, Documents or Desktop
+A folder that points into Downloads, Documents or Desktop
 shows one macOS privacy prompt the first time its submenu opens.

@@ -21,17 +21,15 @@ Mac stuck awake. Power-source changes come from IOKit power-source notifications
 
 ## Build and install
 
+From the repo root (see the [top-level README](../../README.md)):
+
 ```sh
-./install.sh               # build, copy to ~/Applications, start now and at login
-./install.sh --uninstall   # remove the login agent and the app
-./build.sh                 # build only -> build/Caffeinate.app
+scripts/install-app.sh apps/caffeinate               # build, install, start now and at login
+scripts/install-app.sh apps/caffeinate --uninstall   # remove the login agent and the app
 ```
 
-`install.sh` adds a user LaunchAgent (`~/Library/LaunchAgents/local.menubar-caffeinate.plist`).
-Choosing Quit in the menu keeps the app quit until the next login. Run `install.sh` again after
-code changes. It replaces the running copy. Only one copy runs at a time, because a second launch quits itself.
-
-Requires Xcode (uses its toolchain directly) and macOS 13+, arm64.
+Run the install again after code changes. It replaces the running copy. Turning keep-awake back
+on is up to you; only "Only When Plugged In" is remembered.
 
 ## Verify
 

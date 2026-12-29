@@ -1,7 +1,7 @@
 #!/bin/bash
 # ---
 # label: menubar-stacks build
-# role: Compiles main.swift into build/Stacks.app (arm64, macOS 13+) and
+# role: Compiles main.swift and Editor.swift into build/Stacks.app (arm64, macOS 13+) and
 #   ad-hoc signs it. No Xcode project.
 # gotchas:
 #   - Calls swiftc by absolute toolchain path with an explicit SDK, because
@@ -26,7 +26,7 @@ mkdir -p "$APP/Contents/MacOS"
   -target arm64-apple-macos13 \
   -module-cache-path "${TMPDIR:-/tmp}/menubar-stacks-modcache" \
   -o "$APP/Contents/MacOS/Stacks" \
-  main.swift
+  main.swift Editor.swift
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>

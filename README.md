@@ -2,8 +2,8 @@
 
 One menu bar icon that opens a menu of your apps, organized in folders. The menu lists
 `~/Library/Application Support/Stacks` (the root). Items there open directly, and each folder
-becomes a submenu, nested as deep as your folders go. Items show their real icons. One Swift file,
-no settings window, no permissions.
+becomes a submenu, nested as deep as your folders go. Items show their real icons. Two Swift files,
+no permissions.
 
 ## What goes in it
 
@@ -12,9 +12,17 @@ dropdown, like Macs Fan Control or MonitorControl, stay in the menu bar where th
 
 ## Organizing
 
-Choose **Edit Stacks...** to open the root in Finder. Put apps or files there for the top level, and
-make folders for submenus. In Finder, Cmd-Option-drag something to make an alias. A submenu can
-also be a symlink or alias to an existing folder. Changes show the next time you open the menu.
+Choose **Edit Stacks...** to open the editor:
+
+- **Add Apps...** adds apps or folders to the selected folder, or to the top level.
+- **New Folder** makes a submenu. Double-click any name to rename it.
+- **Remove** (or Delete) takes entries out of the menu. Apps are never deleted, and removed
+  entries go to the Trash.
+- **Icon** picks a folder's symbol. With nothing selected, it sets the menu bar icon.
+- Drag apps from Finder onto a folder, or drag rows to move them between folders.
+
+The menu is always alphabetical: items first, then folders. Changes show the next time you open it.
+Everything is plain files in the root, so **Show in Finder** works for anything else. From a shell:
 
 ```sh
 S="$HOME/Library/Application Support/Stacks"

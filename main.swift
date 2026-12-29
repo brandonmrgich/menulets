@@ -5,9 +5,9 @@
 //   directly, and each folder becomes a submenu (Audio, Display, ...),
 //   nested as deep as the folders go. Choosing an item opens it.
 // invariants:
-//   - The root is the only configuration; "Edit Stacks..." opens it in
-//     Finder. A submenu is any folder, symlink to a folder, or Finder alias
-//     to a folder.
+//   - The root is the only configuration. "Edit Stacks..." opens the editor
+//     window (Editor.swift), which only edits files there. A submenu is any
+//     folder, symlink to a folder, or Finder alias to a folder.
 //   - Every menu reads its folder each time it opens, never cached, so no
 //     file watching is needed: the menu always shows the folder as it is now.
 //   - Name order lists items first, then a divider, then submenus.
@@ -104,6 +104,18 @@ func symbolImage(_ name: String?, fallback: String) -> NSImage? {
     return image
 }
 
+/// The icon shown for an entry: a folder's own .stack symbol if it has
+/// one, else the Finder icon. Shared by the menu and the editor.
+func entryIcon(_ url: URL) -> NSImage {
+    if let folder = resolvedFolder(url), let name = StackSettings(folder: folder).symbol,
+       let image = symbolImage(name, fallback: "folder") {
+        return image
+    }
+    let icon = NSWorkspace.shared.icon(forFile: url.path)
+    icon.size = iconSize
+    return icon
+}
+
 // MARK: - Menus
 
 /// A menu that lists one folder, rebuilt each time it opens.
@@ -142,27 +154,16 @@ final class FolderMenu: NSMenu, NSMenuDelegate {
             let item = NSMenuItem(title: displayName(url), action: #selector(App.openItem(_:)), keyEquivalent: "")
             item.target = app
             item.representedObject = url
-            if let sub {
-                item.submenu = FolderMenu(folder: sub, isRoot: false)
-                // A folder's own symbol reads better than a generic folder icon.
-                if let name = StackSettings(folder: sub).symbol {
-                    item.image = symbolImage(name, fallback: "folder")
-                }
-            }
-            if item.image == nil {
-                let icon = NSWorkspace.shared.icon(forFile: url.path)
-                icon.size = iconSize
-                item.image = icon
-            }
+            if let sub { item.submenu = FolderMenu(folder: sub, isRoot: false) }
+            item.image = entryIcon(url)
             addItem(item)
         }
 
         addItem(.separator())
         let more = urls.count > maxItems ? " (\(urls.count - maxItems) more)" : ""
         if isRoot {
-            let edit = NSMenuItem(title: "Edit Stacks...\(more)", action: #selector(App.openItem(_:)), keyEquivalent: "")
+            let edit = NSMenuItem(title: "Edit Stacks...\(more)", action: #selector(App.showEditor), keyEquivalent: "")
             edit.target = app
-            edit.representedObject = stacksRoot
             addItem(edit)
             addItem(NSMenuItem(title: "Quit Stacks", action: #selector(NSApplication.terminate(_:)), keyEquivalent: ""))
         } else {
@@ -202,11 +203,20 @@ final class App: NSObject, NSApplicationDelegate {
         guard let url = sender.representedObject as? URL else { return }
         NSWorkspace.shared.open(url)
     }
+
+    private lazy var editor = EditorWindowController()
+
+    @objc func showEditor() {
+        NSApp.activate(ignoringOtherApps: true)
+        editor.showWindow(nil)
+        editor.window?.makeKeyAndOrderFront(nil)
+    }
 }
 
 // NSApplication.shared must exist before App() creates any status item.
 let nsApp = NSApplication.shared
 nsApp.setActivationPolicy(.accessory)
+nsApp.mainMenu = makeMainMenu()
 let app = App()
 nsApp.delegate = app
 nsApp.run()

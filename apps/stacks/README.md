@@ -1,9 +1,11 @@
-# menubar-stacks
+# Stacks
 
 One menu bar icon that opens a menu of your apps, organized in folders. The menu lists
 `~/Library/Application Support/Stacks` (the root). Items there open directly, and each folder
 becomes a submenu, nested as deep as your folders go. Items show their real icons. Two Swift files,
 no permissions.
+
+<img src="../../docs/stacks-editor.webp" width="420" alt="Edit Stacks window showing Google Drive, an Audio folder with submenus, and a Display folder">
 
 ## What goes in it
 

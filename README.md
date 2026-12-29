@@ -1,6 +1,14 @@
 # menulets
 
-Small native macOS menu bar apps ("menulets"), one folder each, sharing one build and install path.
+Small native macOS menu bar apps ("menulets"), written in plain AppKit with no Xcode project and no
+dependencies. Each one does a single job and stays out of the way: no Dock icon, one copy, starts
+at login.
+
+<img src="docs/stacks-icon-picker.webp" width="420" alt="Stacks editor: a folder tree of apps with the icon picker open">
+
+*Stacks' editor: organize full-window apps into nested menus and pick each folder's icon.*
+
+Each app lives in its own folder, and they all share one build and install path.
 
 | App | What it does |
 |---|---|

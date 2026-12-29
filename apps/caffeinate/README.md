@@ -1,4 +1,4 @@
-# menubar-caffeinate
+# Caffeinate
 
 A menu bar toggle for `caffeinate`. One Swift file, no Xcode project, no Dock icon.
 

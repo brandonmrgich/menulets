@@ -5,7 +5,9 @@ One menu bar icon that opens a menu of your apps, organized in folders. The menu
 becomes a submenu, nested as deep as your folders go. Items show their real icons. Two Swift files,
 no permissions.
 
-<img src="../../docs/stacks-editor.webp" width="420" alt="Edit Stacks window showing Google Drive, an Audio folder with submenus, and a Display folder">
+<img src="../../docs/stacks-menu.webp" width="520" alt="The Stacks menu open from the menu bar, with the Audio submenu showing apps and nested folders">
+
+<img src="../../docs/stacks-editor.webp" width="380" alt="Edit Stacks window showing Google Drive, an Audio folder with submenus, and a Display folder">
 
 ## What goes in it
 

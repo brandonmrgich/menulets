@@ -11,6 +11,9 @@
 //   - Items are links (symlinks) to apps. Remove sends the entry to the
 //     Trash: for a link that is only the link, never the app, and a real
 //     folder (with anything you put in it) stays recoverable.
+//   - Folders load only when expanded, and a link to the destination or a
+//     folder above it is refused. A linked folder can be huge or loop back
+//     to the root, so the tree is never walked whole.
 //   - Order is the menu's order (contents(of:)), so there is no drag to
 //     reorder: drops always land ON a folder.
 //   - The icon picker writes only the symbol= line of <folder>/.stack and
@@ -29,17 +32,26 @@ import AppKit
 final class Node: NSObject {
     let url: URL
     let folder: URL?          // resolved target when this entry is a folder
-    var children: [Node] = []
+    private var loadedChildren: [Node]?
 
     init(url: URL) {
         self.url = url
         folder = url == stacksRoot ? stacksRoot : resolvedFolder(url)
-        super.init()
-        if let folder {
-            let sortRecent = StackSettings(folder: folder).sortRecent
-            children = contents(of: folder, sortRecent: sortRecent).map(Node.init(url:))
-        }
     }
+
+    /// Read from disk on first use only. Lazy on purpose: a linked folder can
+    /// be huge or loop back on itself, so the tree is never walked whole.
+    var children: [Node] {
+        if let loadedChildren { return loadedChildren }
+        let list = folder.map { f in
+            contents(of: f, sortRecent: StackSettings(folder: f).sortRecent).map(Node.init(url:))
+        } ?? []
+        loadedChildren = list
+        return list
+    }
+
+    /// Children already read, without touching the disk.
+    var knownChildren: [Node] { loadedChildren ?? [] }
 }
 
 /// Folder symbols offered in the icon picker. nil = default.
@@ -163,27 +175,39 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate,
 
     /// Rebuilds the tree from disk, keeping expanded folders and selection.
     func reload(select: [URL] = []) {
-        let expanded = Set(allNodes(root).filter { outline.isItemExpanded($0) }.map(\.url))
+        let expanded = Set(knownNodes(root).filter { outline.isItemExpanded($0) }.map(\.url))
         let selected = select.isEmpty ? selectedNodes.map(\.url) : select
         root = Node(url: stacksRoot)
         outline.reloadData()
-        for node in allNodes(root) where expanded.contains(node.url) { outline.expandItem(node) }
+        restoreExpanded(root, expanded)
         for url in select { expandParents(of: url) }
-        let rows = allNodes(root).filter { selected.contains($0.url) }.map { outline.row(forItem: $0) }.filter { $0 >= 0 }
+        let rows = knownNodes(root).filter { selected.contains($0.url) }.map { outline.row(forItem: $0) }.filter { $0 >= 0 }
         outline.selectRowIndexes(IndexSet(rows), byExtendingSelection: false)
         updateControls()
     }
 
-    private func allNodes(_ n: Node) -> [Node] { n.children + n.children.flatMap(allNodes) }
+    /// Nodes already loaded (expanded folders), never reading the disk.
+    private func knownNodes(_ n: Node) -> [Node] { n.knownChildren + n.knownChildren.flatMap(knownNodes) }
 
-    private func expandParents(of url: URL) {
-        var chain: [Node] = []
-        func find(_ n: Node, _ path: [Node]) -> Bool {
-            if n.url == url { chain = path; return true }
-            return n.children.contains { find($0, path + [n]) }
+    /// Re-expands the folders that were open, loading only those.
+    private func restoreExpanded(_ n: Node, _ expanded: Set<URL>) {
+        for c in n.children where c.folder != nil && expanded.contains(c.url) {
+            outline.expandItem(c)
+            restoreExpanded(c, expanded)
         }
-        _ = find(root, [])
-        for n in chain where n !== root { outline.expandItem(n) }
+    }
+
+    /// Opens the folders on the way to `url`, descending only into folders
+    /// whose path contains it, so nothing else is read.
+    private func expandParents(of url: URL) {
+        var n = root
+        while let next = n.children.first(where: { c in
+            guard let f = c.folder else { return false }
+            return url.path.hasPrefix(f.path + "/")
+        }) {
+            outline.expandItem(next)
+            n = next
+        }
     }
 
     private var selectedNodes: [Node] {
@@ -237,7 +261,16 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate,
         let existing = Set(((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [])
             .map { $0.resolvingSymlinksInPath().path })
         var added: [URL] = []
+        var refused: [String] = []
         for src in urls where !existing.contains(src.resolvingSymlinksInPath().path) {
+            // A link to the destination or any folder above it would make the
+            // menu contain itself.
+            let target = src.resolvingSymlinksInPath().path
+            let destPath = dir.resolvingSymlinksInPath().path
+            if destPath == target || destPath.hasPrefix(target + "/") {
+                refused.append(src.lastPathComponent)
+                continue
+            }
             let dst = uniqueURL(in: dir, name: src.lastPathComponent)
             do {
                 try FileManager.default.createSymbolicLink(at: dst, withDestinationURL: src.resolvingSymlinksInPath())
@@ -245,6 +278,12 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate,
             } catch { fail(error) }
         }
         reload(select: added)
+        if !refused.isEmpty, let window {
+            let alert = NSAlert()
+            alert.messageText = "Can't add \(refused.joined(separator: ", "))"
+            alert.informativeText = "A folder can't be added inside itself, or inside a folder it already contains."
+            alert.beginSheetModal(for: window)
+        }
     }
 
     @objc private func newFolder() {
@@ -260,7 +299,12 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate,
     @objc private func removeSelected() {
         let nodes = selectedNodes
         guard !nodes.isEmpty, let window else { return }
-        let fullFolders = nodes.filter { $0.folder != nil && !$0.children.isEmpty }
+        // A linked folder loses only its link, so only real folders with
+        // contents need a confirmation.
+        let fullFolders = nodes.filter {
+            $0.folder != nil && (try? $0.url.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink != true
+                && !$0.children.isEmpty
+        }
         let go = {
             for n in nodes {
                 do { try FileManager.default.trashItem(at: n.url, resultingItemURL: nil) } catch { self.fail(error) }

@@ -93,8 +93,11 @@ func contents(of folder: URL, sortRecent: Bool) -> [URL] {
     }
 }
 
+/// Finder's name for an entry, without ".app". Links to apps (which most
+/// entries are) don't get Finder's hidden-extension treatment, so strip it.
 func displayName(_ url: URL) -> String {
-    FileManager.default.displayName(atPath: url.path)
+    let name = FileManager.default.displayName(atPath: url.path)
+    return name.hasSuffix(".app") ? String(name.dropLast(4)) : name
 }
 
 func symbolImage(_ name: String?, fallback: String) -> NSImage? {
